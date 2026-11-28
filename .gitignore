@@ -1,0 +1,19 @@
+# .NET build artifacts
+bin/
+obj/
+out/
+*.user
+*.suo
+*.vs/
+TestResults/
+
+# Local SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM Connector Lab — Contacts, Deals &amp; SOAP</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"
+          integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo="
+          crossorigin="anonymous"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">CRM</div>
+      <div>
+        <h1>CRM Connector Lab</h1>
+        <p class="subtitle">ASP.NET Core Web API &bull; EF Core &bull; CoreWCF SOAP &bull; jQuery/Ajax</p>
+      </div>
+    </div>
+    <div class="api-bar">
+      <label for="api-base-input">API Base:</label>
+      <input id="api-base-input" type="text" placeholder="http://localhost:5080" />
+      <button id="btn-connect" type="button" class="btn btn-secondary">Reconnect</button>
+      <span id="connection-status" class="status-pill status-pending">Connecting...</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="CRM Summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Contacts</span>
+        <strong id="kpi-contacts" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Accounts</span>
+        <strong id="kpi-accounts" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Deal Pipeline</span>
+        <strong id="kpi-pipeline" class="kpi-value">$0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Last Connector Sync</span>
+        <strong id="kpi-last-sync" class="kpi-value kpi-small">None yet</strong>
+      </article>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="tab-contacts" type="button">Contacts (jQuery CRUD)</button>
+      <button class="tab-btn" data-tab="tab-deals" type="button">Deals Pipeline</button>
+      <button class="tab-btn" data-tab="tab-soap" type="button">SOAP &amp; Sync Logs</button>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- TAB 1: CONTACTS -->
+    <section id="tab-contacts" class="tab-panel active">
+      <div class="workspace-grid">
+        <aside class="card form-card">
+          <div class="card-header">
+            <h2 id="contact-form-title">Add Contact</h2>
+            <span id="form-mode-badge" class="badge badge-manual">POST /api/contacts</span>
+          </div>
+          <form id="contact-form" novalidate>
+            <input type="hidden" id="contact-id" />
+
+            <div class="form-row">
+              <div class="field">
+                <label for="firstName">First Name *</label>
+                <input id="firstName" name="firstName" type="text" required maxlength="80" placeholder="Ada" />
+              </div>
+              <div class="field">
+                <label for="lastName">Last Name *</label>
+                <input id="lastName" name="lastName" type="text" required maxlength="80" placeholder="Lovelace" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="email">Email *</label>
+              <input id="email" name="email" type="email" required maxlength="180" placeholder="ada@analytical.io" />
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="phone">Phone</label>
+                <input id="phone" name="phone" type="text" maxlength="50" placeholder="+1-555-0199" />
+              </div>
+              <div class="field">
+                <label for="jobTitle">Job Title</label>
+                <input id="jobTitle" name="jobTitle" type="text" maxlength="100" placeholder="Solutions Architect" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="accountId">Account</label>
+              <select id="accountId" name="accountId">
+                <option value="">(Unassigned)</option>
+              </select>
+            </div>
+
+            <div class="form-actions">
+              <button id="btn-save-contact" type="submit" class="btn btn-primary">Save Contact</button>
+              <button id="btn-cancel-edit" type="button" class="btn btn-secondary hidden">Cancel</button>
+            </div>
+          </form>
+        </aside>
+
+        <div class="card table-card">
+          <div class="card-header toolbar">
+            <div>
+              <h2>Contacts Directory</h2>
+              <p class="muted">All add, edit, search, and delete actions run via <code>$.ajax</code> with zero page reloads.</p>
+            </div>
+            <div class="filters">
+              <input id="contact-search" type="search" placeholder="Search name, email, title..." />
+              <select id="contact-account-filter">
+                <option value="">All Accounts</option>
+              </select>
+              <button id="btn-refresh-contacts" type="button" class="btn btn-secondary">Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="contacts-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Account</th>
+                  <th>Title / Phone</th>
+                  <th>Source</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="contacts-tbody">
+                <tr><td colspan="6" class="empty-state">Loading contacts...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DEALS -->
+    <section id="tab-deals" class="tab-panel">
+      <div class="workspace-grid">
+        <aside class="card form-card">
+          <div class="card-header">
+            <h2>Add Deal</h2>
+            <span class="badge badge-manual">POST /api/deals</span>
+          </div>
+          <form id="deal-form" novalidate>
+            <div class="field">
+              <label for="dealTitle">Deal Title *</label>
+              <input id="dealTitle" type="text" required maxlength="160" placeholder="Salesforce-to-ERP Sync" />
+            </div>
+
+            <div class="field">
+              <label for="dealAccountId">Account *</label>
+              <select id="dealAccountId" required></select>
+            </div>
+
+            <div class="field">
+              <label for="dealContactId">Primary Contact</label>
+              <select id="dealContactId">
+                <option value="">(None)</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="dealAmount">Amount (USD) *</label>
+                <input id="dealAmount" type="number" min="0" step="100" required value="15000" />
+              </div>
+              <div class="field">
+                <label for="dealStage">Stage *</label>
+                <select id="dealStage">
+                  <option value="Prospecting">Prospecting</option>
+                  <option value="Qualified">Qualified</option>
+                  <option value="Proposal">Proposal</option>
+                  <option value="Negotiation">Negotiation</option>
+                  <option value="ClosedWon">ClosedWon</option>
+                  <option value="ClosedLost">ClosedLost</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Create Deal</button>
+            </div>
+          </form>
+        </aside>
+
+        <div class="card table-card">
+          <div class="card-header toolbar">
+            <div>
+              <h2>Sales Pipeline</h2>
+              <p class="muted">Change a stage inline to trigger <code>PUT /api/deals/{id}</code> via <code>$.ajax</code>.</p>
+            </div>
+            <div class="filters">
+              <select id="deal-stage-filter">
+                <option value="">All Stages</option>
+                <option value="Prospecting">Prospecting</option>
+                <option value="Qualified">Qualified</option>
+                <option value="Proposal">Proposal</option>
+                <option value="Negotiation">Negotiation</option>
+                <option value="ClosedWon">ClosedWon</option>
+                <option value="ClosedLost">ClosedLost</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Account</th>
+                  <th>Contact</th>
+                  <th>Amount</th>
+                  <th>Stage</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="deals-tbody">
+                <tr><td colspan="6" class="empty-state">Loading deals...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SOAP & SYNC LOGS -->
+    <section id="tab-soap" class="tab-panel">
+      <div class="workspace-grid soap-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>CoreWCF SOAP Endpoint Tester</h2>
+            <span class="badge badge-soap">POST /soap/CrmService.svc</span>
+          </div>
+          <p class="muted">Sends a raw SOAP 1.1 XML envelope via <code>$.ajax</code> (<code>contentType: "text/xml"</code>) to the CoreWCF endpoint.</p>
+
+          <div class="soap-controls">
+            <div class="field inline-field">
+              <label for="soap-contact-id">Contact ID:</label>
+              <input id="soap-contact-id" type="number" min="1" value="1" />
+              <button id="btn-soap-contact" type="button" class="btn btn-primary">Invoke GetContactById</button>
+            </div>
+            <div class="field inline-field">
+              <label for="soap-account-id">Account ID:</label>
+              <input id="soap-account-id" type="number" min="1" value="1" />
+              <button id="btn-soap-pipeline" type="button" class="btn btn-secondary">Invoke GetAccountPipelineSummary</button>
+            </div>
+          </div>
+
+          <div class="xml-panes">
+            <div>
+              <h3>SOAP Request XML</h3>
+              <pre id="soap-request-xml" class="xml-box">Click an action above to inspect the SOAP envelope.</pre>
+            </div>
+            <div>
+              <h3>SOAP Response XML</h3>
+              <pre id="soap-response-xml" class="xml-box">Waiting for SOAP call...</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header toolbar">
+            <div>
+              <h2>Connector Sync History</h2>
+              <p class="muted">Logged by <code>src/Connector</code> after pulling external REST users and verifying SOAP.</p>
+            </div>
+            <button id="btn-refresh-logs" type="button" class="btn btn-secondary">Refresh Logs</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Fetched</th>
+                  <th>Upserted</th>
+                  <th>Status</th>
+                  <th>Message</th>
+                  <th>Synced At (UTC)</th>
+                </tr>
+              </thead>
+              <tbody id="synclogs-tbody">
+                <tr><td colspan="6" class="empty-state">No sync runs recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
