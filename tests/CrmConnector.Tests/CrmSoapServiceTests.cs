@@ -97,4 +97,33 @@ public class CrmSoapServiceTests : IClassFixture<TestWebApplicationFactory>
         Assert.Equal(HttpStatusCode.OK, resp2.StatusCode);
         Assert.Equal("Updated", doc2.Descendants().First(e => e.Name.LocalName == "Status").Value);
     }
+
+    [Fact]
+    public async Task SoapEnvelope_GetAccountPipelineSummary_ReturnsTotals()
+    {
+        const string soapBody = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                              xmlns:crm="http://virtuos.lab/crm/soap">
+              <soapenv:Header/>
+              <soapenv:Body>
+                <crm:GetAccountPipelineSummary>
+                  <crm:accountId>1</crm:accountId>
+                </crm:GetAccountPipelineSummary>
+              </soapenv:Body>
+            </soapenv:Envelope>
+            """;
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/soap/CrmService.svc");
+        req.Headers.Add("SOAPAction", "\"http://virtuos.lab/crm/soap/ICrmSoapService/GetAccountPipelineSummary\"");
+        req.Content = new StringContent(soapBody, Encoding.UTF8, "text/xml");
+
+        var resp = await _client.SendAsync(req);
+        var xml = await resp.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var doc = XDocument.Parse(xml);
+        Assert.Equal("Northwind Cloud Systems", doc.Descendants().First(e => e.Name.LocalName == "AccountName").Value);
+        Assert.Equal("48000", doc.Descendants().First(e => e.Name.LocalName == "ClosedWonAmount").Value);
+    }
 }

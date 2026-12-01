@@ -14,6 +14,19 @@ public class DealsControllerTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
+    public async Task GetDeals_ReturnsSeededDealsOrderedByAmountDescending()
+    {
+        var deals = await _client.GetFromJsonAsync<List<DealDto>>("/api/deals");
+
+        Assert.NotNull(deals);
+        Assert.True(deals.Count >= 6);
+        for (var i = 1; i < deals.Count; i++)
+        {
+            Assert.True(deals[i - 1].Amount >= deals[i].Amount);
+        }
+    }
+
+    [Fact]
     public async Task CreateDeal_InvalidStage_ReturnsBadRequest()
     {
         var payload = new CreateDealRequest

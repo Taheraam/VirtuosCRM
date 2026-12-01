@@ -40,7 +40,6 @@ public class DealsController : ControllerBase
         }
 
         var deals = await query
-            .OrderByDescending(d => d.Amount)
             .Select(d => new DealDto(
                 d.Id,
                 d.AccountId,
@@ -54,7 +53,8 @@ public class DealsController : ControllerBase
                 d.CreatedAt))
             .ToListAsync(ct);
 
-        return Ok(deals);
+        // SQLite cannot translate decimal ORDER BY in SQL; sort in memory after projection.
+        return Ok(deals.OrderByDescending(d => d.Amount).ThenBy(d => d.Id).ToList());
     }
 
     [HttpGet("{id:int}")]
