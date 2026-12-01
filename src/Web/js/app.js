@@ -89,9 +89,16 @@ $(function () {
     loadAccounts()
       .then(() => Promise.all([loadContacts(), loadDeals(), loadSyncLogs()]))
       .then(() => setConnectionState(true))
-      .catch(() => {
+      .catch((xhr) => {
         setConnectionState(false);
-        showToast("Unable to reach CrmApi at " + apiBase, true);
+        if (!xhr || xhr.status === 0) {
+          showToast(
+            "Unable to reach CrmApi at " + apiBase + " — run: dotnet run --project src/CrmApi",
+            true
+          );
+        } else {
+          showToast("API error (" + xhr.status + "): " + extractErrorMessage(xhr), true);
+        }
       });
   }
 
